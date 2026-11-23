@@ -46,7 +46,7 @@ Three pieces:
 ## Features (as validated on the reference build)
 
 - Dashboard: big clock, weather, calendar, household notices — readable across a room
-- **Streaming voice**: replies start playing in seconds, live captions for both sides, a status pill that tells the truth (Portal has no echo cancellation, so it's half-duplex — interrupt by wake word or tap)
+- **Streaming voice**: replies start playing in seconds, live captions for both sides, a dismiss button to clear the voice card, a status pill that tells the truth (Portal has no echo cancellation, so it's half-duplex — interrupt by wake word or tap)
 - Text chat, named timers with tap-to-stop, local fast lane for simple questions
 - Smart-home scenes via Home Assistant; recipes where you cook, with per-step timers in Cook Mode for any step that mentions a time
 - Security cameras via go2rtc (with a host watchdog that reloads the dashboard if a camera tile wedges); native Plex client (subtitles, double-tap seek); YouTube casting via a built-in DIAL receiver

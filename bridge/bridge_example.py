@@ -10,6 +10,11 @@ core pattern from docs/AGENT_GUIDE.md with the Python standard library only:
   * Voice relay (staged: transcribe -> chat)       POST /api/voice
   * Speech-to-text stub                            POST /api/transcribe
   * Text-to-speech stub                            POST /api/speak
+  * Recipe library + push-to-screen               GET  /api/recipes
+                                                   POST /api/recipes/show
+  * Dynamic info tile (takes the camera slot)     GET  /api/infotile
+                                                   POST /api/infotile
+                                                   POST /api/infotile/check
   * App-update version file + push trigger         GET  /api/update/version
                                                    POST /api/update/install
 
@@ -63,6 +68,8 @@ TOKEN_FILE = Path(os.environ.get("BRIDGE_TOKEN_FILE", BRIDGE_DIR / ".api_token")
 INBOX = BRIDGE_DIR / "chat_inbox.json"
 REPLY = BRIDGE_DIR / "chat_reply.json"
 HISTORY = BRIDGE_DIR / "chat_history.jsonl"
+RECIPES = BRIDGE_DIR / "recipes.json"      # {"library": [...], "display": {"id": str, "ts": ms} | None}
+INFOTILE = BRIDGE_DIR / "infotile.json"    # {"tile": {...} | None}
 VERSION_FILE = BRIDGE_DIR / "app_version.json"   # {"versionCode": int, "versionName": "x.y.z"}
 STAGED_APK = BRIDGE_DIR / "app.apk"              # staged by you; see push_update()
 
@@ -186,6 +193,101 @@ def synthesise_speech(text: str) -> bytes:
     _ = text
     return silent_wav()
 
+# ---------------------------------------------------------------- recipes
+# Reference pattern (AGENT_GUIDE Step 5): POST /api/recipes/show saves a
+# recipe into the library and sets a display pointer; the dashboard polls
+# GET /api/recipes and opens the detail view while the pointer is fresh
+# (< ~2 min) and the Portal is not in Cook Mode. If the Portal is in
+# Live TV or another full-screen view, the recipe waits in the library.
+
+def _parse_time(value):
+    """Accept epoch ms, epoch seconds, or 'YYYY-MM-DD HH:MM' (local)."""
+    if isinstance(value, (int, float)):
+        return int(value * 1000) if value < 10_000_000_000 else int(value)
+    if isinstance(value, str):
+        try:
+            return int(time.mktime(time.strptime(value, "%Y-%m-%d %H:%M"))) * 1000
+        except ValueError:
+            return None
+    return None
+
+
+def show_recipe(payload: dict) -> tuple[int, dict]:
+    recipe = payload.get("recipe")
+    if not recipe and payload.get("url"):
+        # TODO(recipe): fetch + parse the URL into a recipe dict.
+        return 501, {"error": "URL fetch not implemented in this example"}
+    if not isinstance(recipe, dict) or not recipe.get("id"):
+        return 400, {"error": "expected {\"recipe\": {\"id\": ..., ...}}"}
+    with _state_lock:
+        data = read_json(RECIPES)
+        library = data.get("library", [])
+        library = [r for r in library if r.get("id") != recipe["id"]]
+        library.append(recipe)
+        data = {"library": library,
+                "display": {"id": recipe["id"],
+                            "ts": int(time.time() * 1000)}}
+        write_json(RECIPES, data)
+    return 200, {"ok": True, "id": recipe["id"]}
+
+
+# ---------------------------------------------------------------- info tile
+# Reference pattern (AGENT_GUIDE Step 5c): POST /api/infotile sets a tile
+# that takes the camera slot; the dashboard polls GET /api/infotile.
+# Items: {"time": ..., "text": ..., "recipe": "<id>"}; expiry via
+# "expires" (local string) or "expires_at" (epoch ms).
+
+def _infotile_pruned() -> dict:
+    data = read_json(INFOTILE)
+    tile = data.get("tile")
+    if tile and tile.get("expires_at"):
+        if tile["expires_at"] < int(time.time() * 1000):
+            data = {"tile": None}
+            write_json(INFOTILE, data)
+    return data
+
+
+def set_infotile(payload: dict) -> tuple[int, dict]:
+    if payload.get("clear"):
+        with _state_lock:
+            write_json(INFOTILE, {"tile": None})
+        return 200, {"ok": True, "tile": None}
+    title = str(payload.get("title", "")).strip()
+    items = payload.get("items", [])
+    if not title or not isinstance(items, list):
+        return 400, {"error": "expected {\"title\": ..., \"items\": [...]}"}
+    expires_at = _parse_time(payload.get("expires_at"))
+    if expires_at is None:
+        expires_at = _parse_time(payload.get("expires"))
+    tile = {"title": title, "items": items, "expires_at": expires_at}
+    for item in items:
+        if isinstance(item, dict):
+            item.setdefault("checked", False)
+            at = _parse_time(item.get("at"))
+            if at is None:
+                at = _parse_time(item.get("time"))
+            if at is not None:
+                item["at"] = at
+    with _state_lock:
+        write_json(INFOTILE, {"tile": tile})
+    return 200, {"ok": True, "tile": tile}
+
+
+def check_infotile_item(payload: dict) -> tuple[int, dict]:
+    try:
+        index = int(payload["index"])
+    except (KeyError, TypeError, ValueError):
+        return 400, {"error": "expected {\"index\": <int>}"}
+    with _state_lock:
+        data = _infotile_pruned()
+        tile = data.get("tile")
+        if not tile or index >= len(tile.get("items", [])):
+            return 404, {"error": "no such tile item"}
+        item = tile["items"][index]
+        item["checked"] = payload.get("checked", not item.get("checked", False))
+        write_json(INFOTILE, data)
+    return 200, {"ok": True, "checked": item["checked"]}
+
 # ---------------------------------------------------------------- update push
 
 def push_update() -> tuple[int, dict]:
@@ -270,6 +372,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send_json(200, version)
         if self.path == "/api/health":
             return self._send_json(200, {"ok": True})
+        if self.path == "/api/recipes":
+            return self._send_json(200, read_json(RECIPES))
+        if self.path.startswith("/api/recipes/find"):
+            query = (self.path.split("q=", 1)[1].split("&")[0]
+                     if "q=" in self.path else "").lower()
+            library = read_json(RECIPES).get("library", [])
+            hits = [r for r in library
+                    if query and query in json.dumps(r).lower()]
+            return self._send_json(200, {"results": hits})
+        if self.path == "/api/infotile":
+            return self._send_json(200, _infotile_pruned())
         return self._send_json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -308,6 +421,18 @@ class Handler(BaseHTTPRequestHandler):
 
         if self.path == "/api/update/install":
             code, payload = push_update()
+            return self._send_json(code, payload)
+
+        if self.path == "/api/recipes/show":
+            code, payload = show_recipe(self._body_json())
+            return self._send_json(code, payload)
+
+        if self.path == "/api/infotile":
+            code, payload = set_infotile(self._body_json())
+            return self._send_json(code, payload)
+
+        if self.path == "/api/infotile/check":
+            code, payload = check_infotile_item(self._body_json())
             return self._send_json(code, payload)
 
         return self._send_json(404, {"error": "not found"})

@@ -49,8 +49,9 @@ Three pieces:
 - **Streaming voice**: replies start playing in seconds, live captions for both sides, a dismiss button to clear the voice card, a status pill that tells the truth (Portal has no echo cancellation, so it's half-duplex — interrupt by wake word or tap)
 - Text chat, named timers with tap-to-stop, local fast lane for simple questions
 - Smart-home scenes via Home Assistant; recipes where you cook, with per-step timers in Cook Mode for any step that mentions a time
-- Security cameras via go2rtc (with a host watchdog that reloads the dashboard if a camera tile wedges); native Plex client (subtitles, double-tap seek); YouTube casting via a built-in DIAL receiver
+- Security cameras via go2rtc (with a host watchdog that reloads the dashboard if a camera tile wedges); native Plex client (subtitles, double-tap seek); YouTube casting via a built-in DIAL receiver — plus a dashboard button that opens YouTube TV directly, with drag-to-scroll and a Back button to exit fullscreen video
 - Live TV: the host merges IPTV catalogs + guide data into one searchable local snapshot every few hours, so browsing/search/favourites are instant and survive provider hiccups. A second IPTV provider and an over-the-air tuner have since been merged into the same snapshot in the reference build (provider-labelled categories, namespaced IDs per source), so the multi-source pattern is production-validated, not just a design — tuner channels ship without guide data for now, and the motion-smoothness fix for their transcodes still awaits its on-device eye check (see the guides)
+- **Dynamic info tile:** the bridge can push a timed schedule onto the dashboard in place of the camera tile — steps link to recipes, per-step checkboxes persist on the bridge, and new content lands in seconds with no rebuild or reinstall
 - Optional on-device wake word, trained on your own voice, with honestly measured detection/false-wake trade-offs
 - App updates pushed from the host — the Portal never has to install anything itself (its own installer UI doesn't work for sideloaded apps; the guides explain)
 

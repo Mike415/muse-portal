@@ -2,7 +2,7 @@
 
 **Give a Meta Portal a second life as a home AI terminal.**
 
-A Portal is a good screen, a good far-field microphone, and good speakers, trapped in software that doesn't do much anymore. This project turns one into an always-on kitchen/living-room terminal for [Muse](https://muse.ai): a glanceable dashboard, streaming voice conversation with your own Muse agent, timers, smart-home scenes, recipes, cameras, Plex, live TV, and YouTube casting — all on your home network, with no system modification to the Portal at all.
+A Portal is a good screen, a good far-field microphone, and good speakers, trapped in software that doesn't do much anymore. This project turns one into an always-on kitchen/living-room terminal for [Muse](https://muse.ai): a glanceable dashboard, streaming voice conversation with your own Muse agent, timers, smart-home scenes, recipes, cameras, Plex, live sports scores, live TV, and YouTube casting — all on your home network, with no system modification to the Portal at all.
 
 It works because Meta left a supported door open: current Portal software includes an official ADB setting (Settings › Debug › ADB Enabled) meant as the device's end-of-life offramp. Everything here is built on that toggle, a sideloaded app, and a small bridge program on a computer you already leave on. No bootloader unlock, no reflash (there isn't one), no exploits.
 
@@ -50,6 +50,7 @@ Three pieces:
 - Text chat, named timers with tap-to-stop, local fast lane for simple questions
 - Smart-home scenes via Home Assistant; recipes where you cook, with per-step timers in Cook Mode for any step that mentions a time
 - Security cameras via go2rtc (with a host watchdog that reloads the dashboard if a camera tile wedges); native Plex client (subtitles, double-tap seek); YouTube casting via a built-in DIAL receiver — plus a dashboard button that opens YouTube TV directly, with drag-to-scroll and a Back button to exit fullscreen video
+- **Live sports scores:** a favourite-team live-score panel and a fantasy-matchup panel on the dashboard, fed by host-side fetchers polling the league APIs every minute (verified live on device during a game; the around-the-league rotation is page-verified with test data so far)
 - Live TV: the host merges IPTV catalogs + guide data into one searchable local snapshot every few hours, so browsing/search/favourites are instant and survive provider hiccups. A second IPTV provider and an over-the-air tuner have since been merged into the same snapshot in the reference build (provider-labelled categories, namespaced IDs per source), so the multi-source pattern is production-validated, not just a design — tuner channels ship without guide data for now, and the motion-smoothness fix for their transcodes still awaits its on-device eye check (see the guides)
 - **Dynamic info tile:** the bridge can push a timed schedule onto the dashboard in place of the camera tile — steps link to recipes, per-step checkboxes persist on the bridge, and new content lands in seconds with no rebuild or reinstall
 - Optional on-device wake word, trained on your own voice, with honestly measured detection/false-wake trade-offs
